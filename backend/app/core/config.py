@@ -8,6 +8,9 @@ class Settings:
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
 
+    # Environment mode (universal OTP & dev_code gating)
+    PHYLAX_DEV_MODE: bool = os.getenv("PHYLAX_DEV_MODE", "false").lower() in ("true", "1", "yes")
+
     # Database
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./traffic_control.db")
 

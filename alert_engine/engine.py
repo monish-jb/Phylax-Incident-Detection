@@ -16,6 +16,11 @@ from alert_engine.providers import MockConsoleProvider, TwilioSMSProvider, Email
 _last_alert_timestamps: Dict[str, float] = {}  # key -> timestamp
 
 
+def clear_cooldowns():
+    """Clear memory of recent alerts (useful for tests)."""
+    _last_alert_timestamps.clear()
+
+
 def generate_ack_token(incident_id: int, contact_id: int) -> str:
     """Generate signed JWT token valid for 2 hours for single-click incident acknowledgment."""
     payload = {
@@ -102,7 +107,8 @@ class AlertEngine:
                 break
 
         if not target_contact:
-            target_contact = contacts[0]
+            print(f"[ALERT ENGINE] No available/eligible emergency contacts for User #{user.id}. Alert not dispatched.")
+            return []
 
         logs = []
         camera_name = video.camera.name if video.camera else f"Source #{video.id} ({video.original_filename})"
@@ -135,6 +141,75 @@ class AlertEngine:
             log_entry = AlertLog(
                 incident_id=incident.id,
                 contact_id=target_contact.id,
+                channel=channel,
+                status="SENT" if success else "FAILED",
+                ack_token=token,
+                sent_at=datetime.datetime.utcnow()
+            )
+            self.db.add(log_entry)
+            logs.append(log_entry)
+
+        self.db.commit()
+        return logs
+
+    def escalate_incident_alert(self, incident: Incident, video: Video, user: User) -> List[AlertLog]:
+        """
+        Escalate incident alert to next emergency contact in chain if primary hasn't acknowledged.
+        Halts escalation if any contact has already acknowledged.
+        """
+        # 1. Acknowledgment check: if already acknowledged, halt escalation
+        existing_logs = self.db.query(AlertLog).filter(AlertLog.incident_id == incident.id).all()
+        if any(log.status == "ACKNOWLEDGED" for log in existing_logs):
+            print(f"[ALERT ENGINE] Incident #{incident.id} already acknowledged. Halting escalation.")
+            return []
+
+        alerted_contact_ids = {log.contact_id for log in existing_logs}
+
+        # 2. Get next available verified contact in priority chain
+        contacts = self.db.query(EmergencyContact).filter(
+            EmergencyContact.user_id == user.id,
+            EmergencyContact.verified == True
+        ).order_by(EmergencyContact.priority.asc()).all()
+
+        next_contact = None
+        for c in contacts:
+            if c.id not in alerted_contact_ids and self._check_contact_available(c, incident.severity):
+                next_contact = c
+                break
+
+        if not next_contact:
+            print(f"[ALERT ENGINE] No escalation contact available for Incident #{incident.id}.")
+            return []
+
+        # 3. Dispatch escalated alert to next contact
+        logs = []
+        camera_name = video.camera.name if video.camera else f"Source #{video.id} ({video.original_filename})"
+        title = f"[PHYLAX SECURITY ESCALATION] {incident.type} (Priority #{next_contact.priority}) on {camera_name}"
+
+        for channel in next_contact.channels:
+            token = generate_ack_token(incident.id, next_contact.id)
+            ack_url = f"http://localhost:8000/api/alerts/acknowledge?token={token}"
+
+            message = (
+                f"ESCALATION ALERT: Primary contact has not acknowledged incident.\n"
+                f"Incident: {incident.type}\n"
+                f"Severity: {incident.severity.upper()}\n"
+                f"Location / Camera: {camera_name}\n"
+                f"Acknowledge incident: {ack_url}"
+            )
+            metadata = {"ack_url": ack_url, "incident_id": incident.id, "escalated": True}
+
+            success = False
+            if channel == "SMS":
+                success = self.sms_provider.send(next_contact.phone, title, message, metadata)
+            elif channel == "Email" and next_contact.email:
+                success = self.email_provider.send(next_contact.email, title, message, metadata)
+            else:
+                success = self.mock_provider.send(next_contact.phone, title, message, metadata)
+
+            log_entry = AlertLog(
+                incident_id=incident.id,
+                contact_id=next_contact.id,
                 channel=channel,
                 status="SENT" if success else "FAILED",
                 ack_token=token,

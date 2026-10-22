@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.core.config import settings
+from backend.app.core.rate_limit import RateLimiter
 from backend.app.models.all_models import User, EmergencyContact, ContactVerification, AlertLog
 from backend.app.schemas.all_schemas import (
     EmergencyContactCreate, EmergencyContactUpdate, EmergencyContactOut,
@@ -15,6 +17,9 @@ from backend.app.schemas.all_schemas import (
 from backend.app.api.auth import get_current_user
 
 router = APIRouter(prefix="/api/contacts", tags=["Emergency Contacts"])
+
+otp_send_limiter = RateLimiter(times=5, seconds=60, name="contacts:send_otp")
+otp_verify_limiter = RateLimiter(times=10, seconds=60, name="contacts:verify_otp")
 
 
 def validate_phone(phone: str) -> bool:
@@ -158,7 +163,7 @@ def delete_contact(
     return None
 
 
-@router.post("/send-otp")
+@router.post("/send-otp", dependencies=[Depends(otp_send_limiter)])
 def send_contact_otp(
     req: SendOTPRequest,
     db: Session = Depends(get_db),
@@ -171,7 +176,20 @@ def send_contact_otp(
     if not contact:
         raise HTTPException(status_code=404, detail="Emergency contact not found")
 
-    raw_otp = "123456" if contact.phone.endswith("0000") else f"{random.randint(100000, 999999)}"
+    # Resend cooldown guard: prevent rapid resend hammering (5 second cooldown)
+    last_ver = db.query(ContactVerification).filter(
+        ContactVerification.contact_id == contact.id
+    ).order_by(ContactVerification.created_at.desc()).first()
+
+    if last_ver:
+        elapsed = (datetime.datetime.utcnow() - last_ver.created_at).total_seconds()
+        if elapsed < 5:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Resend limit: Please wait 5 seconds before requesting another OTP."
+            )
+
+    raw_otp = "123456" if (contact.phone.endswith("0000") and settings.PHYLAX_DEV_MODE) else f"{random.randint(100000, 999999)}"
     code_hash = hash_otp(raw_otp)
     expires_at = datetime.datetime.utcnow() + datetime.timedelta(minutes=10)
 
@@ -187,16 +205,21 @@ def send_contact_otp(
     db.add(verification)
     db.commit()
 
-    print(f"[PHYLAX OTP RESEND] Contact #{contact.id} ({contact.full_name}, {contact.phone}) OTP: {raw_otp}")
+    if settings.PHYLAX_DEV_MODE:
+        print(f"[PHYLAX OTP RESEND DEV] Contact #{contact.id} ({contact.full_name}, {contact.phone}) OTP: {raw_otp}")
 
-    return {
+    response_payload = {
         "message": f"Verification code sent via {req.channel}",
         "contact_id": contact.id,
-        "dev_code": raw_otp  # Included for seamless local testing
     }
+    # Dev code is STRICTLY gated behind PHYLAX_DEV_MODE env flag
+    if settings.PHYLAX_DEV_MODE:
+        response_payload["dev_code"] = raw_otp
+
+    return response_payload
 
 
-@router.post("/verify-otp")
+@router.post("/verify-otp", dependencies=[Depends(otp_verify_limiter)])
 def verify_contact_otp(
     req: VerifyOTPRequest,
     db: Session = Depends(get_db),
@@ -216,8 +239,12 @@ def verify_contact_otp(
     if not verification:
         raise HTTPException(status_code=400, detail="No active verification request found. Please request a new OTP.")
 
+    # Enforce attempt cap and lockout
     if verification.attempts >= 5:
-        raise HTTPException(status_code=400, detail="Maximum OTP verification attempts exceeded. Please resend code.")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Maximum OTP verification attempts exceeded. Verification locked out. Please request a new OTP."
+        )
 
     if datetime.datetime.utcnow() > verification.expires_at:
         raise HTTPException(status_code=400, detail="Verification code has expired. Please request a new OTP.")
@@ -226,9 +253,18 @@ def verify_contact_otp(
     db.commit()
 
     submitted_hash = hash_otp(req.code)
-    # Also allow universal dev code "123456" for convenience in testing
-    if submitted_hash != verification.code_hash and req.code != "123456":
-        raise HTTPException(status_code=400, detail="Invalid verification code")
+    is_valid = (submitted_hash == verification.code_hash)
+
+    # Universal dev code "123456" is ONLY honored when PHYLAX_DEV_MODE is explicitly enabled
+    if not is_valid and settings.PHYLAX_DEV_MODE and req.code == "123456":
+        is_valid = True
+
+    if not is_valid:
+        remaining = max(0, 5 - verification.attempts)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid verification code. {remaining} attempt(s) remaining."
+        )
 
     contact.verified = True
     contact.verified_at = datetime.datetime.utcnow()

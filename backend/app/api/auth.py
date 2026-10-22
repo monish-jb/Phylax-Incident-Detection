@@ -4,10 +4,14 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
 from backend.app.core.security import hash_password, verify_password, create_access_token, decode_access_token
+from backend.app.core.rate_limit import RateLimiter
 from backend.app.models.all_models import User, EmergencyContact
 from backend.app.schemas.all_schemas import UserRegister, UserLogin, UserOut, Token
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
+
+register_limiter = RateLimiter(times=10, seconds=60, name="auth:register")
+login_limiter = RateLimiter(times=15, seconds=60, name="auth:login")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
@@ -61,7 +65,7 @@ def require_verified_onboarding(
     )
 
 
-@router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+@router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(register_limiter)])
 def register_user(user_in: UserRegister, db: Session = Depends(get_db)):
     existing_user = db.query(User).filter(
         (User.email == user_in.email) | (User.username == user_in.username)
@@ -83,7 +87,7 @@ def register_user(user_in: UserRegister, db: Session = Depends(get_db)):
     return user
 
 
-@router.post("/login", response_model=Token)
+@router.post("/login", response_model=Token, dependencies=[Depends(login_limiter)])
 def login_user(login_in: UserLogin, db: Session = Depends(get_db)):
     user = db.query(User).filter(
         (User.username == login_in.username_or_email) | (User.email == login_in.username_or_email)

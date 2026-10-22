@@ -82,7 +82,9 @@ class AccidentDetector:
         self.last_speeds = {}  # track_id -> previous avg speed (for delta comparison)
 
     def _sudden_deceleration_score(self, track):
-        history = track["history"]
+        history = track.get("history", [])
+        if not history or len(history) < 2:
+            return 0
         avg_speed = _speed(history[:-1]) if len(history) > 1 else 0.0
         current_speed = _instant_speed(history)
 
@@ -94,8 +96,11 @@ class AccidentDetector:
         return score
 
     def _erratic_trajectory_score(self, track):
-        angle = _direction_change(track["history"])
-        current_speed = _instant_speed(track["history"])
+        history = track.get("history", [])
+        if not history or len(history) < 3:
+            return 0
+        angle = _direction_change(history)
+        current_speed = _instant_speed(history)
         score = 0
         # Sharp direction change while still moving with some speed = spin/impact
         if angle > 60 and current_speed >= config.MIN_SPEED_TO_CONSIDER * 0.5:

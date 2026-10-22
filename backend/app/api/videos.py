@@ -1,4 +1,5 @@
 import os
+import re
 import uuid
 import math
 from typing import Optional
@@ -76,7 +77,22 @@ async def upload_video(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    ext = file.filename.split(".")[-1].lower() if "." in file.filename else ""
+    raw_filename = file.filename or "video.mp4"
+
+    # Strict Path Traversal Protection: reject any relative traversal patterns
+    if ".." in raw_filename or "/" in raw_filename or "\\" in raw_filename:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Path traversal detected in filename: Directory traversal sequences are forbidden"
+        )
+
+    # Sanitize basename to remove dangerous or unexpected characters
+    clean_basename = os.path.basename(raw_filename.replace("\\", "/"))
+    safe_filename = re.sub(r"[^a-zA-Z0-9_\-\.]", "_", clean_basename)
+    if not safe_filename or safe_filename.startswith("."):
+        safe_filename = f"video_{uuid.uuid4().hex[:8]}.mp4"
+
+    ext = safe_filename.split(".")[-1].lower() if "." in safe_filename else ""
     if ext not in settings.ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -93,8 +109,17 @@ async def upload_video(
         )
 
     # Save to storage with unique filename
-    unique_name = f"{uuid.uuid4().hex}_{file.filename}"
-    stored_path = os.path.join(settings.UPLOADS_DIR, unique_name)
+    unique_name = f"{uuid.uuid4().hex}_{safe_filename}"
+    stored_path = os.path.abspath(os.path.join(settings.UPLOADS_DIR, unique_name))
+
+    # Canonical path boundary check to guarantee target is strictly inside UPLOADS_DIR
+    canonical_uploads = os.path.abspath(settings.UPLOADS_DIR)
+    if not stored_path.startswith(canonical_uploads):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Path traversal violation: Target file path outside storage root"
+        )
+
     with open(stored_path, "wb") as f:
         f.write(contents)
 
@@ -103,7 +128,7 @@ async def upload_video(
     # Create Video record
     video = Video(
         user_id=current_user.id,
-        original_filename=file.filename,
+        original_filename=safe_filename,
         stored_filename=unique_name,
         file_path=stored_path,
         file_size=file_size,
