@@ -3,7 +3,6 @@ detectors/intrusion.py
 Intrusion & Restricted Zone Violation Detector plugin.
 """
 
-import time
 import cv2
 import numpy as np
 from typing import List, Dict, Any, Optional
@@ -35,7 +34,7 @@ class IntrusionDetector(BaseDetector):
     }
 
     def reset(self):
-        self.last_alert_time: float = 0
+        self.last_alert_time: Optional[float] = None
         self.alerted_tracks = set()
 
     def process_frame(
@@ -48,7 +47,11 @@ class IntrusionDetector(BaseDetector):
         zones: Optional[List[Dict[str, Any]]] = None
     ) -> List[IncidentData]:
         incidents = []
-        now = time.time()
+        now = float(timestamp_sec)
+        cooldown_active = (
+            self.last_alert_time is not None
+            and 0 <= (now - self.last_alert_time) < self.config["cooldown_sec"]
+        )
         img_h, img_w = frame.shape[:2] if frame is not None else (720, 1280)
 
         person_tracks = [t for t in tracks if t.get("class_name") in self.config["target_classes"]]
@@ -63,8 +66,9 @@ class IntrusionDetector(BaseDetector):
                 for zone in zones:
                     poly = zone.get("polygon_coords", [])
                     if poly and point_in_polygon(cx, cy, poly, img_w, img_h):
-                        if tid not in self.alerted_tracks and (now - self.last_alert_time >= self.config["cooldown_sec"]):
+                        if tid not in self.alerted_tracks and not cooldown_active:
                             self.last_alert_time = now
+                            cooldown_active = True
                             self.alerted_tracks.add(tid)
                             incidents.append(
                                 IncidentData(
@@ -81,8 +85,9 @@ class IntrusionDetector(BaseDetector):
                             )
             elif self.config.get("after_hours_mode") and len(person_tracks) > 0:
                 # After hours intrusion anywhere in camera frame
-                if tid not in self.alerted_tracks and (now - self.last_alert_time >= self.config["cooldown_sec"]):
+                if tid not in self.alerted_tracks and not cooldown_active:
                     self.last_alert_time = now
+                    cooldown_active = True
                     self.alerted_tracks.add(tid)
                     incidents.append(
                         IncidentData(

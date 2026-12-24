@@ -116,7 +116,7 @@ class AlertEngine:
         
         for channel in target_contact.channels:
             token = generate_ack_token(incident.id, target_contact.id)
-            ack_url = f"http://localhost:8000/api/alerts/acknowledge?token={token}"
+            ack_url = f"{settings.PUBLIC_BASE_URL}/api/alerts/acknowledge?token={token}"
 
             message = (
                 f"Incident: {incident.type}\n"
@@ -188,7 +188,7 @@ class AlertEngine:
 
         for channel in next_contact.channels:
             token = generate_ack_token(incident.id, next_contact.id)
-            ack_url = f"http://localhost:8000/api/alerts/acknowledge?token={token}"
+            ack_url = f"{settings.PUBLIC_BASE_URL}/api/alerts/acknowledge?token={token}"
 
             message = (
                 f"ESCALATION ALERT: Primary contact has not acknowledged incident.\n"

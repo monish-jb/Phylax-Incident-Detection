@@ -35,6 +35,30 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
 def decode_access_token(token: str) -> Optional[dict]:
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        if payload.get("purpose") is not None:
+            return None
+        return payload
+    except JWTError:
+        return None
+
+
+def create_media_token(user_id: int, video_id: int, expires_seconds: Optional[int] = None) -> str:
+    ttl = expires_seconds if expires_seconds is not None else settings.MEDIA_TOKEN_EXPIRE_SECONDS
+    expire = datetime.now(timezone.utc) + timedelta(seconds=ttl)
+    payload = {
+        "sub": str(user_id),
+        "vid": int(video_id),
+        "purpose": "media",
+        "exp": expire,
+    }
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def decode_media_token(token: str) -> Optional[dict]:
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        if payload.get("purpose") != "media" or "sub" not in payload or "vid" not in payload:
+            return None
         return payload
     except JWTError:
         return None

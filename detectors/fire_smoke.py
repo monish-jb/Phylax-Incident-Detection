@@ -3,7 +3,6 @@ detectors/fire_smoke.py
 Fire & Smoke Detection plugin using color-space, luminance, and temporal intensity heuristic models.
 """
 
-import time
 import cv2
 import numpy as np
 from typing import List, Dict, Any, Optional
@@ -23,7 +22,7 @@ class FireSmokeDetector(BaseDetector):
     }
 
     def reset(self):
-        self.last_alert_time: float = 0
+        self.last_alert_time: Optional[float] = None
 
     def process_frame(
         self,
@@ -38,8 +37,8 @@ class FireSmokeDetector(BaseDetector):
         if frame is None or frame.size == 0:
             return incidents
 
-        now = time.time()
-        if now - self.last_alert_time < self.config["cooldown_sec"]:
+        now = float(timestamp_sec)
+        if self.last_alert_time is not None and 0 <= (now - self.last_alert_time) < self.config["cooldown_sec"]:
             return incidents
 
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)

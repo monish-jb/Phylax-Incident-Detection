@@ -3,7 +3,6 @@ detectors/abandoned_object.py
 Abandoned Object Detector plugin.
 """
 
-import time
 import math
 from typing import List, Dict, Any, Optional
 from detectors.base import BaseDetector, IncidentData, SEVERITY_MEDIUM, SEVERITY_HIGH
@@ -24,7 +23,7 @@ class AbandonedObjectDetector(BaseDetector):
 
     def reset(self):
         self.item_timestamps: Dict[str, float] = {}
-        self.last_alert_time: float = 0
+        self.last_alert_time: Optional[float] = None
         self.alerted_items = set()
 
     def process_frame(
@@ -37,7 +36,7 @@ class AbandonedObjectDetector(BaseDetector):
         zones: Optional[List[Dict[str, Any]]] = None
     ) -> List[IncidentData]:
         incidents = []
-        now = time.time()
+        now = float(timestamp_sec)
         
         item_dets = [d for d in detections if d[2] in self.config["object_classes"]]
         person_tracks = [t for t in tracks if t.get("class_name") == "person"]
@@ -61,7 +60,11 @@ class AbandonedObjectDetector(BaseDetector):
 
                 duration = timestamp_sec - self.item_timestamps[item_key]
                 if duration >= self.config["abandoned_sec_threshold"]:
-                    if item_key not in self.alerted_items and (now - self.last_alert_time >= self.config["cooldown_sec"]):
+                    cooldown_ok = (
+                        self.last_alert_time is None
+                        or not (0 <= (now - self.last_alert_time) < self.config["cooldown_sec"])
+                    )
+                    if item_key not in self.alerted_items and cooldown_ok:
                         self.last_alert_time = now
                         self.alerted_items.add(item_key)
                         incidents.append(

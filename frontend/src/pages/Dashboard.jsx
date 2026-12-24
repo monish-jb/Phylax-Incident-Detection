@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
+import { AuthImage } from '../components/AuthImage';
 import { Video, AlertTriangle, ShieldCheck, Cpu, ArrowUpRight, Activity, Flame, ShieldAlert, Users, Eye, Lock } from 'lucide-react';
 
 export const Dashboard = () => {
@@ -159,8 +160,8 @@ export const Dashboard = () => {
                 </div>
 
                 <Link to={`/videos/${video.id}`}>
-                  <img
-                    src={video.poster_path ? `/${video.poster_path}` : 'https://images.unsplash.com/photo-1506521781263-d8422e82f27a?w=600'}
+                  <AuthImage
+                    src={video.poster_path ? `/videos/${video.id}/poster` : null}
                     alt={video.original_filename}
                     className="surveillance-poster"
                   />

@@ -1,7 +1,7 @@
 import hashlib
 import datetime
-import random
 import re
+import secrets
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -92,8 +92,8 @@ def create_contact(
     db.commit()
     db.refresh(contact)
 
-    # Auto-generate verification OTP
-    raw_otp = "123456" if contact.phone.endswith("0000") else f"{random.randint(100000, 999999)}"
+    # Auto-generate verification OTP (never bypass based on phone suffix)
+    raw_otp = f"{secrets.randbelow(900000) + 100000}"
     code_hash = hash_otp(raw_otp)
     expires_at = datetime.datetime.utcnow() + datetime.timedelta(minutes=10)
 
@@ -106,7 +106,8 @@ def create_contact(
     db.add(verification)
     db.commit()
 
-    print(f"[PHYLAX OTP DISPATCH] Contact #{contact.id} ({contact.full_name}, {contact.phone}) OTP: {raw_otp}")
+    if settings.PHYLAX_DEV_MODE:
+        print(f"[PHYLAX OTP DISPATCH DEV] Contact #{contact.id} ({contact.full_name}, {contact.phone}) OTP: {raw_otp}")
 
     return contact
 
@@ -189,7 +190,7 @@ def send_contact_otp(
                 detail="Resend limit: Please wait 5 seconds before requesting another OTP."
             )
 
-    raw_otp = "123456" if (contact.phone.endswith("0000") and settings.PHYLAX_DEV_MODE) else f"{random.randint(100000, 999999)}"
+    raw_otp = f"{secrets.randbelow(900000) + 100000}"
     code_hash = hash_otp(raw_otp)
     expires_at = datetime.datetime.utcnow() + datetime.timedelta(minutes=10)
 

@@ -10,6 +10,14 @@ instead of actually calling Twilio / SMTP (no real numbers get called).
 VIDEO_SOURCE = 0                  # 0 = webcam, or path to a video file e.g. "test_videos/crash1.mp4"
 YOLO_MODEL_PATH = "yolov8n.pt"    # nano model = fastest, good for demo. Use yolov8s.pt for more accuracy
 VEHICLE_CLASSES = ["car", "motorcycle", "bus", "truck"]  # COCO class names we care about
+DETECT_CLASSES = VEHICLE_CLASSES + [
+    "person",
+    "backpack",
+    "handbag",
+    "suitcase",
+    "cell phone",
+    "laptop",
+]
 CONF_THRESHOLD = 0.35
 IOU_NMS_THRESHOLD = 0.45
 

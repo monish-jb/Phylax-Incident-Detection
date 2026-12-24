@@ -36,6 +36,7 @@ export const OnboardingWizard = () => {
   const [createdContact, setCreatedContact] = useState(null);
   const [otpCode, setOtpCode] = useState('');
   const [otpSuccess, setOtpSuccess] = useState(false);
+  const [devOtpHint, setDevOtpHint] = useState('');
 
   const handleSelectLocation = async (type) => {
     setLocationType(type);
@@ -103,6 +104,22 @@ export const OnboardingWizard = () => {
     } catch (err) {
       setLoading(false);
       setError(err.response?.data?.detail || 'Invalid verification code');
+    }
+  };
+
+  const handleResendOTP = async () => {
+    if (!createdContact) return;
+    setError('');
+    try {
+      const res = await api.post('/contacts/send-otp', {
+        contact_id: createdContact.id,
+        channel: channels[0] || 'SMS'
+      });
+      if (res.data?.dev_code) {
+        setDevOtpHint(res.data.dev_code);
+      }
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to resend verification code');
     }
   };
 
@@ -340,14 +357,19 @@ export const OnboardingWizard = () => {
               Step 4: Verify Emergency Contact OTP
             </h3>
             <p style={{ fontSize: '13px', color: 'var(--text-dim)', marginBottom: '20px' }}>
-              Enter the 6-digit verification code sent to <strong>{createdContact?.phone}</strong> (or use code <strong>123456</strong> for testing).
+              Enter the 6-digit verification code sent to <strong>{createdContact?.phone}</strong>.
             </p>
+            {devOtpHint && (
+              <div style={{ background: 'rgba(245, 158, 11, 0.15)', border: '1px solid var(--hud-amber)', color: 'var(--hud-amber)', padding: '8px 12px', borderRadius: '6px', fontSize: '12px', marginBottom: '16px', fontFamily: 'var(--font-mono)' }}>
+                DEV MODE OTP: <strong>{devOtpHint}</strong>
+              </div>
+            )}
 
             <input
               type="text"
               required
               maxLength={6}
-              placeholder="123456"
+              placeholder="••••••"
               style={{
                 fontSize: '24px',
                 letterSpacing: '8px',
@@ -362,7 +384,7 @@ export const OnboardingWizard = () => {
               onChange={(e) => setOtpCode(e.target.value)}
             />
 
-            <div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <button
                 type="submit"
                 disabled={loading}
@@ -370,6 +392,14 @@ export const OnboardingWizard = () => {
                 style={{ width: '100%', padding: '12px', fontSize: '14px' }}
               >
                 {loading ? 'VERIFYING...' : 'VERIFY CONTACT NOW →'}
+              </button>
+              <button
+                type="button"
+                onClick={handleResendOTP}
+                className="cmd-btn cmd-btn-secondary"
+                style={{ width: '100%', padding: '10px', fontSize: '12px' }}
+              >
+                RESEND VERIFICATION CODE
               </button>
             </div>
           </form>

@@ -20,9 +20,31 @@ def get_dashboard_stats(
     total_accidents = db.query(Video).filter(Video.user_id == current_user.id, Video.has_accident == True).count()
     
     total_incidents = db.query(Incident).join(Video).filter(Video.user_id == current_user.id).count()
-    
-    avg_conf = db.query(func.avg(Incident.confidence)).join(Video).filter(Video.user_id == current_user.id).scalar() or 0.88
-    
+
+    avg_conf = db.query(func.avg(Incident.confidence)).join(Video).filter(Video.user_id == current_user.id).scalar() or 0.0
+
+    incidents_by_type = {
+        "ACCIDENT": 0,
+        "THEFT": 0,
+        "INTRUSION": 0,
+        "FIRE": 0,
+        "LOITERING": 0,
+        "CROWD_DENSITY": 0,
+        "FALL": 0,
+        "FIGHT": 0,
+        "ABANDONED_OBJECT": 0,
+    }
+    type_rows = (
+        db.query(Incident.type, func.count(Incident.id))
+        .join(Video)
+        .filter(Video.user_id == current_user.id)
+        .group_by(Incident.type)
+        .all()
+    )
+    for inc_type, count in type_rows:
+        key = (inc_type or "ACCIDENT").upper()
+        incidents_by_type[key] = incidents_by_type.get(key, 0) + int(count)
+
     active_jobs = db.query(AnalysisJob).join(Video).filter(
         Video.user_id == current_user.id,
         AnalysisJob.status.in_(["queued", "processing"])
@@ -56,5 +78,6 @@ def get_dashboard_stats(
         "total_incidents": total_incidents,
         "avg_confidence": round(float(avg_conf), 2),
         "active_jobs": active_jobs,
+        "incidents_by_type": incidents_by_type,
         "activity_grid": activity_grid
     }

@@ -81,12 +81,37 @@ def run_video_analysis_job(video_id: int, enabled_detectors: list = None):
                     "detector_types": z.detector_types
                 })
 
-        # Resolve active detectors for this job
+        # Resolve active detectors and profile thresholds for this job
         profile_key = (video.profile or "ROAD_PARKING").upper()
-        target_detector_ids = enabled_detectors or get_profile_detectors(profile_key)
-        
+        if profile_key not in LOCATION_PROFILES:
+            profile_key = "ROAD_PARKING"
+        target_detector_ids = list(enabled_detectors or get_profile_detectors(profile_key))
+        detector_configs = {
+            k: dict(v)
+            for k, v in LOCATION_PROFILES.get(profile_key, {}).get("default_thresholds", {}).items()
+        }
+
+        # Apply per-camera DetectorSetting overrides if configured
+        if video.camera_id:
+            from backend.app.models.all_models import DetectorSetting
+            cam_settings = db.query(DetectorSetting).filter(
+                DetectorSetting.camera_id == video.camera_id,
+                DetectorSetting.user_id == video.user_id
+            ).all()
+            if cam_settings and not enabled_detectors:
+                for cs in cam_settings:
+                    if cs.enabled and cs.detector_type not in target_detector_ids:
+                        target_detector_ids.append(cs.detector_type)
+                    elif not cs.enabled and cs.detector_type in target_detector_ids:
+                        target_detector_ids.remove(cs.detector_type)
+                    if cs.config_json:
+                        detector_configs.setdefault(cs.detector_type, {}).update(cs.config_json)
+
         # Instantiate active detector plugins
-        detector_plugins = DetectorRegistry.create_instances(enabled_ids=target_detector_ids)
+        detector_plugins = DetectorRegistry.create_instances(
+            enabled_ids=target_detector_ids,
+            configs=detector_configs
+        )
 
         # Output file paths
         annotated_filename = f"annotated_{video.id}.mp4"

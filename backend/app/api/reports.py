@@ -1,3 +1,4 @@
+import html
 import json
 import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -105,8 +106,8 @@ def export_video_report_pdf(
 
         <div class="card">
             <h3 style="margin-top:0; color:#06b6d4;">Video Source & Processing Summary</h3>
-            <p><strong>Filename:</strong> {video.original_filename}</p>
-            <p><strong>Location Profile:</strong> {video.profile}</p>
+            <p><strong>Filename:</strong> {html.escape(str(video.original_filename or ''), quote=True)}</p>
+            <p><strong>Location Profile:</strong> {html.escape(str(video.profile or ''), quote=True)}</p>
             <p><strong>Duration:</strong> {video.duration_sec}s ({video.fps} FPS, {video.width}x{video.height})</p>
             <p><strong>Total Incidents Flagged:</strong> {len(incidents)}</p>
         </div>
@@ -127,16 +128,18 @@ def export_video_report_pdf(
                 <tbody>
     """
 
+    allowed_sev_classes = {"critical", "high", "medium", "low"}
     for inc in incidents:
-        sev_class = inc.severity.lower()
+        raw_sev = str(inc.severity or "medium").lower()
+        sev_class = raw_sev if raw_sev in allowed_sev_classes else "medium"
         html_content += f"""
                     <tr>
                         <td>{inc.timestamp_sec:.2f}s</td>
                         <td>#{inc.frame_number}</td>
-                        <td><strong>{inc.type}</strong></td>
-                        <td><span class="badge {sev_class}">{inc.severity}</span></td>
-                        <td>{inc.reviewed_status}</td>
-                        <td>{inc.description or ''}</td>
+                        <td><strong>{html.escape(str(inc.type or ''), quote=True)}</strong></td>
+                        <td><span class="badge {sev_class}">{html.escape(str(inc.severity or ''), quote=True)}</span></td>
+                        <td>{html.escape(str(inc.reviewed_status or ''), quote=True)}</td>
+                        <td>{html.escape(str(inc.description or ''), quote=True)}</td>
                     </tr>
         """
 

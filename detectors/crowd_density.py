@@ -3,7 +3,6 @@ detectors/crowd_density.py
 Crowd Density & Overcrowding Detector plugin.
 """
 
-import time
 from typing import List, Dict, Any, Optional
 from detectors.base import BaseDetector, IncidentData, SEVERITY_MEDIUM, SEVERITY_HIGH, SEVERITY_CRITICAL
 from detectors.registry import register_detector
@@ -21,7 +20,7 @@ class CrowdDensityDetector(BaseDetector):
     }
 
     def reset(self):
-        self.last_alert_time: float = 0
+        self.last_alert_time: Optional[float] = None
 
     def process_frame(
         self,
@@ -33,8 +32,8 @@ class CrowdDensityDetector(BaseDetector):
         zones: Optional[List[Dict[str, Any]]] = None
     ) -> List[IncidentData]:
         incidents = []
-        now = time.time()
-        if now - self.last_alert_time < self.config["cooldown_sec"]:
+        now = float(timestamp_sec)
+        if self.last_alert_time is not None and 0 <= (now - self.last_alert_time) < self.config["cooldown_sec"]:
             return incidents
 
         person_tracks = [t for t in tracks if t.get("class_name") == "person"]

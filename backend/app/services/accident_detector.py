@@ -78,7 +78,7 @@ def _iou(box_a, box_b):
 
 class AccidentDetector:
     def __init__(self):
-        self.last_alert_time = 0
+        self.last_alert_time = None
         self.last_speeds = {}  # track_id -> previous avg speed (for delta comparison)
 
     def _sudden_deceleration_score(self, track):
@@ -117,20 +117,26 @@ class AccidentDetector:
                     pairs_in_collision.append((tracks[i]["id"], tracks[j]["id"], iou))
         return pairs_in_collision
 
-    def analyze(self, tracks):
+    def analyze(self, tracks, timestamp_sec=None):
         """
         tracks: list of active track dicts from VehicleTracker.update()
+        timestamp_sec: optional video timestamp in seconds for deterministic cooldowns
         Returns: (is_accident: bool, details: dict) -- details always
                  returned for logging/debugging even if no accident.
         """
+        vehicle_tracks = [
+            t for t in tracks
+            if t.get("class_name") in config.VEHICLE_CLASSES
+        ]
+
         per_track_scores = {}
-        for track in tracks:
+        for track in vehicle_tracks:
             score = 0
             score += self._sudden_deceleration_score(track)
             score += self._erratic_trajectory_score(track)
             per_track_scores[track["id"]] = score
 
-        collisions = self._collision_score(tracks)
+        collisions = self._collision_score(vehicle_tracks)
 
         # Combined score: collision is a strong independent signal (+2),
         # plus any per-track anomaly scores for vehicles involved.
@@ -158,8 +164,11 @@ class AccidentDetector:
 
         is_accident = total_score >= config.ACCIDENT_SCORE_THRESHOLD
         if is_accident:
-            now = time.time()
-            if now - self.last_alert_time < config.ALERT_COOLDOWN_SECONDS:
+            now = float(timestamp_sec) if timestamp_sec is not None else time.time()
+            if (
+                self.last_alert_time is not None
+                and 0 <= (now - self.last_alert_time) < config.ALERT_COOLDOWN_SECONDS
+            ):
                 is_accident = False  # suppress repeat alert within cooldown
             else:
                 self.last_alert_time = now

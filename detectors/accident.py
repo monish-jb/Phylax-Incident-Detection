@@ -31,7 +31,7 @@ class AccidentPluginDetector(BaseDetector):
         detections: List[Any],
         zones: Optional[List[Dict[str, Any]]] = None
     ) -> List[IncidentData]:
-        is_accident, details = self.inner_detector.analyze(tracks)
+        is_accident, details = self.inner_detector.analyze(tracks, timestamp_sec=timestamp_sec)
         incidents = []
 
         if is_accident:

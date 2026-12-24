@@ -3,7 +3,6 @@ detectors/loitering.py
 Loitering & Lingering Person Detector plugin.
 """
 
-import time
 import math
 from typing import List, Dict, Any, Optional
 from detectors.base import BaseDetector, IncidentData, SEVERITY_MEDIUM, SEVERITY_HIGH
@@ -24,7 +23,7 @@ class LoiteringDetector(BaseDetector):
     def reset(self):
         self.entry_times: Dict[int, float] = {}
         self.initial_centroids: Dict[int, tuple] = {}
-        self.last_alert_time: float = 0
+        self.last_alert_time: Optional[float] = None
         self.alerted_tracks = set()
 
     def process_frame(
@@ -37,7 +36,7 @@ class LoiteringDetector(BaseDetector):
         zones: Optional[List[Dict[str, Any]]] = None
     ) -> List[IncidentData]:
         incidents = []
-        now = time.time()
+        now = float(timestamp_sec)
         person_tracks = [t for t in tracks if t.get("class_name") == "person"]
 
         for pt in person_tracks:
@@ -59,7 +58,11 @@ class LoiteringDetector(BaseDetector):
                 self.initial_centroids[tid] = (cx, cy)
                 self.entry_times[tid] = timestamp_sec
             elif duration >= self.config["max_loiter_sec"]:
-                if tid not in self.alerted_tracks and (now - self.last_alert_time >= self.config["cooldown_sec"]):
+                cooldown_ok = (
+                    self.last_alert_time is None
+                    or not (0 <= (now - self.last_alert_time) < self.config["cooldown_sec"])
+                )
+                if tid not in self.alerted_tracks and cooldown_ok:
                     self.last_alert_time = now
                     self.alerted_tracks.add(tid)
                     incidents.append(

@@ -259,4 +259,5 @@ class DashboardStats(BaseModel):
     total_incidents: int
     avg_confidence: float
     active_jobs: int
+    incidents_by_type: Dict[str, int] = {}
     activity_grid: List[dict]

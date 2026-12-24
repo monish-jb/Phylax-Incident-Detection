@@ -2,11 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../services/api';
 import { IncidentScrubber } from '../components/IncidentScrubber';
+import { AuthImage } from '../components/AuthImage';
 import { AlertTriangle, Download, ArrowLeft, Eye, ShieldAlert, CheckCircle, XCircle, FileText } from 'lucide-react';
 
 export const VideoDetail = () => {
   const { id } = useParams();
   const [video, setVideo] = useState(null);
+  const [mediaToken, setMediaToken] = useState('');
   const [showAnnotated, setShowAnnotated] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -14,6 +16,7 @@ export const VideoDetail = () => {
 
   useEffect(() => {
     fetchVideoDetail();
+    fetchMediaToken();
   }, [id]);
 
   const fetchVideoDetail = async () => {
@@ -24,6 +27,31 @@ export const VideoDetail = () => {
       console.error('Failed to fetch video detail:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchMediaToken = async () => {
+    try {
+      const res = await api.get(`/videos/${id}/media-token`);
+      setMediaToken(res.data?.token || '');
+    } catch (err) {
+      setMediaToken('');
+    }
+  };
+
+  const handleAuthenticatedDownload = async (apiPath, filename) => {
+    try {
+      const res = await api.get(apiPath, { responseType: 'blob' });
+      const blobUrl = URL.createObjectURL(res.data);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      alert('Failed to download protected resource');
     }
   };
 
@@ -65,9 +93,10 @@ export const VideoDetail = () => {
     );
   }
 
-  const streamUrl = showAnnotated && video.analysis_job?.annotated_video_path
+  const baseStreamPath = showAnnotated && video.analysis_job?.annotated_video_path
     ? `/api/videos/${video.id}/stream-annotated`
     : `/api/videos/${video.id}/stream`;
+  const streamUrl = mediaToken ? `${baseStreamPath}?media_token=${encodeURIComponent(mediaToken)}` : '';
 
   return (
     <div style={{ maxWidth: '1280px', margin: '30px auto', padding: '0 24px' }}>
@@ -79,24 +108,22 @@ export const VideoDetail = () => {
         </Link>
 
         <div style={{ display: 'flex', gap: '10px' }}>
-          <a
-            href={`/api/reports/video/${video.id}/json`}
-            target="_blank"
-            rel="noreferrer"
+          <button
+            type="button"
+            onClick={() => handleAuthenticatedDownload(`/reports/video/${video.id}/json`, `phylax_report_video_${video.id}.json`)}
             className="cmd-btn cmd-btn-secondary"
             style={{ fontSize: '11px' }}
           >
             <Download size={13} /> EXPORT JSON REPORT
-          </a>
-          <a
-            href={`/api/reports/video/${video.id}/pdf`}
-            target="_blank"
-            rel="noreferrer"
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAuthenticatedDownload(`/reports/video/${video.id}/pdf`, `phylax_report_video_${video.id}.html`)}
             className="cmd-btn cmd-btn-primary"
             style={{ fontSize: '11px' }}
           >
             <FileText size={13} /> EXPORT PDF/HTML REPORT
-          </a>
+          </button>
         </div>
       </div>
 
@@ -140,14 +167,20 @@ export const VideoDetail = () => {
 
         {/* Video Player */}
         <div style={{ background: '#000', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--hud-panel-border)' }}>
-          <video
-            ref={videoRef}
-            key={streamUrl}
-            src={streamUrl}
-            controls
-            onTimeUpdate={handleTimeUpdate}
-            style={{ width: '100%', maxHeight: '500px', display: 'block' }}
-          />
+          {streamUrl ? (
+            <video
+              ref={videoRef}
+              key={streamUrl}
+              src={streamUrl}
+              controls
+              onTimeUpdate={handleTimeUpdate}
+              style={{ width: '100%', maxHeight: '500px', display: 'block' }}
+            />
+          ) : (
+            <div style={{ padding: '60px', textAlign: 'center', color: 'var(--text-dim)', fontFamily: 'var(--font-mono)', fontSize: '12px' }}>
+              AUTHORIZING PROTECTED MEDIA STREAM...
+            </div>
+          )}
         </div>
 
         {/* Interactive Scrubber */}
@@ -160,14 +193,14 @@ export const VideoDetail = () => {
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '16px' }}>
           {video.analysis_job?.annotated_video_path && (
-            <a
-              href={`/${video.analysis_job.annotated_video_path}`}
-              download
+            <button
+              type="button"
+              onClick={() => handleAuthenticatedDownload(`/videos/${video.id}/stream-annotated?download=true`, `annotated_${video.original_filename}`)}
               className="cmd-btn cmd-btn-secondary"
               style={{ fontSize: '11px' }}
             >
               <Download size={14} /> DOWNLOAD ANNOTATED MP4
-            </a>
+            </button>
           )}
         </div>
 
@@ -195,8 +228,8 @@ export const VideoDetail = () => {
                   overflow: 'hidden'
                 }}
               >
-                <img
-                  src={inc.keyframe_thumbnail_path ? `/${inc.keyframe_thumbnail_path}` : 'https://images.unsplash.com/photo-1506521781263-d8422e82f27a?w=400'}
+                <AuthImage
+                  src={inc.keyframe_thumbnail_path ? `/incidents/${inc.id}/thumbnail` : null}
                   alt={`Incident ${inc.id}`}
                   onClick={() => handleSeek(inc.timestamp_sec)}
                   style={{ width: '100%', height: '150px', objectFit: 'cover', cursor: 'pointer' }}

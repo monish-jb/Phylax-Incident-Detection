@@ -7,7 +7,6 @@ Signals evaluated:
   3. Bounding box interaction between person and high-value target classes (backpack, handbag, laptop, phone).
 """
 
-import time
 import math
 from typing import List, Dict, Any, Optional
 from detectors.base import BaseDetector, IncidentData, SEVERITY_MEDIUM, SEVERITY_HIGH
@@ -27,7 +26,7 @@ class TheftDetector(BaseDetector):
 
     def reset(self):
         self.item_tracks_history: Dict[int, List[float]] = {}
-        self.last_alert_time: float = 0
+        self.last_alert_time: Optional[float] = None
         self.person_linger: Dict[int, float] = {}
 
     def process_frame(
@@ -40,7 +39,7 @@ class TheftDetector(BaseDetector):
         zones: Optional[List[Dict[str, Any]]] = None
     ) -> List[IncidentData]:
         incidents = []
-        now = time.time()
+        now = float(timestamp_sec)
 
         person_tracks = [t for t in tracks if t.get("class_name") == "person"]
         item_detections = [d for d in detections if d[2] in self.config["item_classes"]]
@@ -68,7 +67,11 @@ class TheftDetector(BaseDetector):
                 if inter_x2 > inter_x1 and inter_y2 > inter_y1:
                     # Item close to person
                     if duration > self.config["lingering_threshold_sec"]:
-                        if now - self.last_alert_time >= self.config["cooldown_sec"]:
+                        cooldown_ok = (
+                            self.last_alert_time is None
+                            or not (0 <= (now - self.last_alert_time) < self.config["cooldown_sec"])
+                        )
+                        if cooldown_ok:
                             self.last_alert_time = now
                             incidents.append(
                                 IncidentData(

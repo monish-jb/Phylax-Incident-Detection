@@ -35,7 +35,7 @@ class VehicleDetector:
         for box in results.boxes:
             cls_id = int(box.cls[0])
             cls_name = self.class_names.get(cls_id, "")
-            if cls_name not in config.VEHICLE_CLASSES:
+            if cls_name not in config.DETECT_CLASSES:
                 continue
 
             x1, y1, x2, y2 = box.xyxy[0].tolist()

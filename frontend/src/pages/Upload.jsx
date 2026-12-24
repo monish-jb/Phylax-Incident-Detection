@@ -58,6 +58,10 @@ export const Upload = () => {
 
     const formData = new FormData();
     formData.append('file', selectedFile);
+    formData.append('profile', profile);
+    if (cameraName && cameraName.trim()) {
+      formData.append('camera_name', cameraName.trim());
+    }
 
     try {
       const timer = setInterval(() => {

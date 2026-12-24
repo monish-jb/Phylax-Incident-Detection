@@ -3,7 +3,6 @@ detectors/fight.py
 Fight & Violence Motion Anomaly Detector plugin.
 """
 
-import time
 import math
 from typing import List, Dict, Any, Optional
 from detectors.base import BaseDetector, IncidentData, SEVERITY_HIGH, SEVERITY_CRITICAL
@@ -22,7 +21,7 @@ class FightDetector(BaseDetector):
     }
 
     def reset(self):
-        self.last_alert_time: float = 0
+        self.last_alert_time: Optional[float] = None
 
     def process_frame(
         self,
@@ -34,8 +33,8 @@ class FightDetector(BaseDetector):
         zones: Optional[List[Dict[str, Any]]] = None
     ) -> List[IncidentData]:
         incidents = []
-        now = time.time()
-        if now - self.last_alert_time < self.config["cooldown_sec"]:
+        now = float(timestamp_sec)
+        if self.last_alert_time is not None and 0 <= (now - self.last_alert_time) < self.config["cooldown_sec"]:
             return incidents
 
         person_tracks = [t for t in tracks if t.get("class_name") == "person"]

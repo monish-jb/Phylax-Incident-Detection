@@ -3,7 +3,6 @@ detectors/fall.py
 Fall Detection plugin based on horizontal posture ratios and immobility.
 """
 
-import time
 import math
 from typing import List, Dict, Any, Optional
 from detectors.base import BaseDetector, IncidentData, SEVERITY_HIGH, SEVERITY_CRITICAL
@@ -23,7 +22,7 @@ class FallDetector(BaseDetector):
 
     def reset(self):
         self.horizontal_start_times: Dict[int, float] = {}
-        self.last_alert_time: float = 0
+        self.last_alert_time: Optional[float] = None
         self.alerted_tracks = set()
 
     def process_frame(
@@ -36,7 +35,7 @@ class FallDetector(BaseDetector):
         zones: Optional[List[Dict[str, Any]]] = None
     ) -> List[IncidentData]:
         incidents = []
-        now = time.time()
+        now = float(timestamp_sec)
         person_tracks = [t for t in tracks if t.get("class_name") == "person"]
 
         for pt in person_tracks:
@@ -54,7 +53,11 @@ class FallDetector(BaseDetector):
 
                 duration = timestamp_sec - self.horizontal_start_times[tid]
                 if duration >= self.config["immobility_sec"]:
-                    if tid not in self.alerted_tracks and (now - self.last_alert_time >= self.config["cooldown_sec"]):
+                    cooldown_ok = (
+                        self.last_alert_time is None
+                        or not (0 <= (now - self.last_alert_time) < self.config["cooldown_sec"])
+                    )
+                    if tid not in self.alerted_tracks and cooldown_ok:
                         self.last_alert_time = now
                         self.alerted_tracks.add(tid)
                         incidents.append(

@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Shield, KeyRound, Zap } from 'lucide-react';
+import { Shield, KeyRound } from 'lucide-react';
 
 export const Login = () => {
   const [isRegister, setIsRegister] = useState(false);
-  const [username, setUsername] = useState('command');
-  const [password, setPassword] = useState('control123');
-  const [email, setEmail] = useState('command@control.gov');
-  const [fullName, setFullName] = useState('Incident Command Officer');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('');
+  const [fullName, setFullName] = useState('');
   const [error, setError] = useState('');
 
   const { login, register } = useAuth();
@@ -35,29 +35,6 @@ export const Login = () => {
       }
     } catch (err) {
       setError(err.response?.data?.detail || 'Authentication failed');
-    }
-  };
-
-  const handleDemoLogin = async () => {
-    setError('');
-    try {
-      const u = await login('command', 'control123');
-      if (u && !u.onboarding_completed) {
-        navigate('/onboarding');
-      } else {
-        navigate('/dashboard');
-      }
-    } catch (err) {
-      try {
-        const u = await register('command@control.gov', 'command', 'control123', 'Incident Command Officer');
-        if (u && !u.onboarding_completed) {
-          navigate('/onboarding');
-        } else {
-          navigate('/dashboard');
-        }
-      } catch (rErr) {
-        setError('Demo authentication failed');
-      }
     }
   };
 
@@ -96,6 +73,7 @@ export const Login = () => {
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Officer Full Name"
                     required
                     style={{ width: '100%', padding: '12px', background: 'rgba(0,0,0,0.5)', border: '1px solid var(--hud-panel-border)', borderRadius: '4px', color: '#fff', outline: 'none' }}
                   />
@@ -106,6 +84,7 @@ export const Login = () => {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    placeholder="officer@organization.com"
                     required
                     style={{ width: '100%', padding: '12px', background: 'rgba(0,0,0,0.5)', border: '1px solid var(--hud-panel-border)', borderRadius: '4px', color: '#fff', outline: 'none' }}
                   />
@@ -119,6 +98,7 @@ export const Login = () => {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter username or email"
                 required
                 style={{ width: '100%', padding: '12px', background: 'rgba(0,0,0,0.5)', border: '1px solid var(--hud-panel-border)', borderRadius: '4px', color: '#fff', outline: 'none' }}
               />
@@ -130,6 +110,7 @@ export const Login = () => {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
                 required
                 style={{ width: '100%', padding: '12px', background: 'rgba(0,0,0,0.5)', border: '1px solid var(--hud-panel-border)', borderRadius: '4px', color: '#fff', outline: 'none' }}
               />
@@ -137,10 +118,6 @@ export const Login = () => {
 
             <button type="submit" className="cmd-btn cmd-btn-primary" style={{ width: '100%', justifyContent: 'center', marginBottom: '16px', padding: '12px' }}>
               <KeyRound size={16} /> {isRegister ? 'REGISTER & BEGIN ONBOARDING' : 'LOGIN TO PHYLAX'}
-            </button>
-
-            <button type="button" onClick={handleDemoLogin} className="cmd-btn cmd-btn-secondary" style={{ width: '100%', justifyContent: 'center', borderColor: 'var(--hud-amber)', color: 'var(--hud-amber)', padding: '12px' }}>
-              <Zap size={16} /> AUTOLOGIN DEMO ACCOUNT
             </button>
           </form>
 
